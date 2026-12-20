@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Suhail Nasir · Private preview</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23d7263d'/><text x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='Georgia,serif' font-size='30' fill='white'>SN</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+      font-family: "Manrope", system-ui, sans-serif; color: #141414; background: #0f3d3e;
+      background-image: radial-gradient(circle at 15% 10%, rgba(215, 38, 61, .55), transparent 45%), radial-gradient(circle at 90% 90%, rgba(255, 209, 102, .25), transparent 45%); }
+    .card { width: min(420px, 100%); background: #fff; border-radius: 24px; padding: 40px 32px; box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .6); text-align: center; }
+    .mark { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 16px; display: grid; place-items: center; background: #d7263d; color: #fff; font: 24px "DM Serif Display", Georgia, serif; }
+    h1 { font: 2rem/1.1 "DM Serif Display", Georgia, serif; margin: 0 0 8px; }
+    p { margin: 0 0 24px; color: #5c5c5c; }
+    form { display: grid; gap: 12px; }
+    input { width: 100%; font: inherit; font-size: 16px; padding: 14px 16px; border-radius: 12px; border: 1.5px solid #dcd7cf; background: #f3f1ee; }
+    input:focus { outline: none; border-color: #d7263d; box-shadow: 0 0 0 4px rgba(215, 38, 61, .15); }
+    button { font: 700 1rem "Manrope", sans-serif; padding: 15px; border: 0; border-radius: 999px; background: #d7263d; color: #fff; cursor: pointer; }
+    button:hover { background: #b81d31; }
+    button:disabled { opacity: .7; cursor: wait; }
+    label.remember { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: .9rem; color: #5c5c5c; }
+    .err { color: #c21b2f; font-weight: 600; min-height: 1.4em; margin: 4px 0 0; font-size: .95rem; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark">SN</div>
+    <h1>Suhail Nasir</h1>
+    <p>This website is private. Please enter the password to continue.</p>
+    <form id="f">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required autofocus>
+      <label class="remember"><input id="rm" type="checkbox" style="width:auto"> Remember me on this device</label>
+      <button id="go" type="submit">Open website</button>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+  </main>
+  <script>
+  {
+    const PAYLOAD = /*PAYLOAD*/null;
+    const KEY_STORE = "sn-site-key";
+    const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+
+    async function deriveKey(password) {
+      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+      return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: b64(PAYLOAD.salt), iterations: PAYLOAD.iter }, base, 256);
+    }
+
+    async function decrypt(rawKey) {
+      const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(PAYLOAD.iv) }, key, b64(PAYLOAD.data));
+      return new TextDecoder().decode(plain);
+    }
+
+    function show(html) {
+      document.open();
+      document.write(html);
+      document.close();
+    }
+
+    function stored() {
+      try { return sessionStorage.getItem(KEY_STORE) || localStorage.getItem(KEY_STORE); } catch { return null; }
+    }
+
+    (async () => {
+      const k = stored();
+      if (!k) return;
+      try { show(await decrypt(b64(k))); } catch { try { sessionStorage.removeItem(KEY_STORE); localStorage.removeItem(KEY_STORE); } catch {} }
+    })();
+
+    const form = document.getElementById("f");
+    const err = document.getElementById("err");
+    const go = document.getElementById("go");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.textContent = "";
+      go.disabled = true;
+      go.textContent = "Opening…";
+      try {
+        const raw = await deriveKey(document.getElementById("pw").value);
+        const html = await decrypt(raw);
+        try {
+          (document.getElementById("rm").checked ? localStorage : sessionStorage).setItem(KEY_STORE, toB64(raw));
+        } catch {}
+        show(html);
+      } catch {
+        err.textContent = "That password isn't right. Please try again.";
+        go.disabled = false;
+        go.textContent = "Open website";
+      }
+    });
+  }
+  </script>
+</body>
+</html>
